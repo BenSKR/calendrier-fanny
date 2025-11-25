@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sparkles, Calendar, MapPin, Snowflake, Heart, Wind, ArrowDown, Feather, Info, Volume2, Music } from 'lucide-react';
+import { Sparkles, Calendar, MapPin, Snowflake, Heart, Wind, ArrowDown, Feather, Info, Volume2, Music, X, Download } from 'lucide-react';
 
 const App = () => {
   const [scrollProgress, setScrollProgress] = useState(0);
@@ -7,11 +7,27 @@ const App = () => {
   const [isToastGold, setIsToastGold] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [showMusicHint, setShowMusicHint] = useState(true);
+  const [selectedPhoto, setSelectedPhoto] = useState(null);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  // --- DONNÉES PHOTOS (Placeholders) ---
+  // Remplacez les URLs par vos propres images
+  const photos = {
+    1: "/photos/1.jpg",
+    4: "/photos/4.jpg",
+    7: "/photos/7.jpg",
+    10: "/photos/10.png",
+    13: "/photos/13.jpg",
+    16: "/photos/16.png",
+    19: "/photos/19.png",
+    22: "/photos/22.jpg?v=bali",
+    24: "/photos/24_final.png"
+  };
 
   // État pour l'effet tempête
   const [isBlizzard, setIsBlizzard] = useState(false);
   // Ref pour passer la valeur au canvas sans re-render la boucle
-  const isBlizzardRef = useRef(false);
+  const targetSpeedRef = useRef(1);
 
   const audioRef = useRef(null);
 
@@ -64,14 +80,17 @@ const App = () => {
 
   // --- CLICS SUR LES DATES ---
   const handleDateClick = (num) => {
+    // EFFET BLIZZARD DU 24 (Toujours déclenché au clic, même si verrouillé)
     if (num === 24) {
-      // DÉCLENCHEMENT DE L'EFFET BLIZZARD
       triggerBlizzard();
+    }
 
-      setIsToastGold(true);
-      setToastMessage("✨ Le Grand Final... Ouvre l'enveloppe et garde ce moment au chaud. ✨");
-    } else {
-      // Cas standard
+    // Vérification de la date
+    const now = new Date();
+    const unlockDate = new Date(2025, 11, num); // 11 = Décembre
+
+    // Si on est avant la date de déblocage
+    if (now < unlockDate) {
       const messages = [
         "Patience, petit scarabée...",
         "Pas encore !",
@@ -83,18 +102,61 @@ const App = () => {
       const randomMsg = messages[Math.floor(Math.random() * messages.length)];
       setIsToastGold(false);
       setToastMessage(`Le ${num} décembre : ${randomMsg}`);
+      setTimeout(() => setToastMessage(null), 4000);
+      return;
     }
-    setTimeout(() => setToastMessage(null), 5000);
+
+    if (num === 24) {
+      setIsToastGold(true);
+      setToastMessage("✨ Le Grand Final... Ouvre l'enveloppe et garde ce moment au chaud. ✨");
+      setTimeout(() => setToastMessage(null), 6000);
+
+      // Afficher la photo du 24
+      if (photos[24]) {
+        setTimeout(() => {
+          setSelectedPhoto(photos[24]);
+          setIsModalOpen(true);
+        }, 1500); // Petit délai pour laisser l'effet blizzard commencer
+      }
+    } else {
+      // Vérifier si c'est une date avec photo (1, 4, 7, etc.)
+      if (photos[num]) {
+        setSelectedPhoto(photos[num]);
+        setIsModalOpen(true);
+        setToastMessage(null); // Pas de message toast si on ouvre une photo
+      } else {
+        // Cas standard (jours sans enveloppe) - Message du destin
+        const destinyMessages = [
+          "Crois en la magie de l'instant.",
+          "Une belle surprise t'attend bientôt.",
+          "Ton sourire est ton plus bel atout.",
+          "La montagne t'appelle.",
+          "Respire l'air frais et profite.",
+          "Chaque jour est un cadeau.",
+          "Laisse-toi porter par le vent.",
+          "La douceur est une force."
+        ];
+        const randomMsg = destinyMessages[Math.floor(Math.random() * destinyMessages.length)];
+        setIsToastGold(false);
+        setToastMessage(`Message du ${num} : ${randomMsg}`);
+        setTimeout(() => setToastMessage(null), 5000);
+      }
+    }
+  };
+
+  const closePhotoModal = () => {
+    setIsModalOpen(false);
+    setTimeout(() => setSelectedPhoto(null), 300);
   };
 
   const triggerBlizzard = () => {
     setIsBlizzard(true);
-    isBlizzardRef.current = true;
+    targetSpeedRef.current = 15; // Vitesse cible pour la tempête (plus rapide)
 
-    // Arrêt de la tempête après 6 secondes
+    // Arrêt progressif de la tempête après 6 secondes
     setTimeout(() => {
       setIsBlizzard(false);
-      isBlizzardRef.current = false;
+      targetSpeedRef.current = 1; // Retour à la vitesse normale
     }, 6000);
   };
 
@@ -121,10 +183,15 @@ const App = () => {
       });
     }
 
+    // Refs pour l'animation fluide
+    const speedMultiplierRef = { current: 1 }; // On utilise un objet simple pour simuler une ref locale à l'effet si besoin, ou on utilise les refs du composant
+
     function animate() {
       ctx.clearRect(0, 0, width, height);
 
-      const blizzardActive = isBlizzardRef.current;
+      // Interpolation linéaire pour une transition fluide de la vitesse
+      // On rapproche doucement la vitesse actuelle de la vitesse cible
+      speedMultiplierRef.current += (targetSpeedRef.current - speedMultiplierRef.current) * 0.02;
 
       particles.forEach(p => {
         ctx.beginPath();
@@ -132,15 +199,15 @@ const App = () => {
         ctx.fillStyle = `rgba(255, 255, 255, ${p.opacity})`;
         ctx.fill();
 
-        // LOGIQUE DU MOUVEMENT
-        if (blizzardActive) {
-          // Mode Tempête : Vent violent vers la droite + chute rapide
-          p.x += p.baseSpeed * 8;
-          p.y += p.baseSpeed * 5;
-        } else {
-          // Mode Calme
-          p.y += p.baseSpeed;
-        }
+        // LOGIQUE DU MOUVEMENT AVEC VITESSE VARIABLE
+        // Le vent souffle vers la droite (X) et la neige tombe (Y)
+        // On utilise le multiplicateur pour accélérer/décélérer
+
+        const currentSpeed = p.baseSpeed * speedMultiplierRef.current;
+
+        // Mouvement horizontal (vent) : augmente beaucoup plus que la chute verticale
+        p.x += currentSpeed * 0.8;
+        p.y += currentSpeed * 0.5;
 
         // Reset position quand sort de l'écran
         if (p.y > height) {
@@ -193,11 +260,46 @@ const App = () => {
       {toastMessage && (
         <div className="fixed top-24 left-1/2 transform -translate-x-1/2 z-[60] animate-bounce-in w-11/12 max-w-md text-center">
           <div className={`backdrop-blur-xl px-6 py-4 rounded-2xl shadow-2xl border flex items-center justify-center space-x-3 transition-all duration-500 ${isToastGold
-              ? 'bg-amber-900/80 border-amber-400/50 text-amber-100 shadow-amber-500/20' // Style spécial 24
-              : 'bg-rose-900/90 border-rose-500/30 text-white shadow-rose-900/50'
+            ? 'bg-amber-900/80 border-amber-400/50 text-amber-100 shadow-amber-500/20' // Style spécial 24
+            : 'bg-rose-900/90 border-rose-500/30 text-white shadow-rose-900/50'
             }`}>
             {isToastGold ? <Sparkles className="w-5 h-5 text-amber-300 animate-spin-slow" /> : <Info className="w-5 h-5" />}
             <span className="font-medium text-sm leading-snug">{toastMessage}</span>
+          </div>
+        </div>
+      )}
+
+      {/* PHOTO MODAL */}
+      {isModalOpen && selectedPhoto && (
+        <div className="fixed inset-0 z-[150] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in-up">
+          <div className="relative max-w-4xl w-full bg-white/5 border border-white/20 rounded-2xl p-2 shadow-2xl">
+            <button
+              onClick={closePhotoModal}
+              className="absolute -top-12 right-0 md:-right-12 p-2 text-white/70 hover:text-white transition-colors"
+            >
+              <X className="w-8 h-8" />
+            </button>
+
+            <div className="relative rounded-xl overflow-hidden">
+              <img
+                src={selectedPhoto}
+                alt="Souvenir du jour"
+                className="w-full h-auto max-h-[80vh] object-contain"
+              />
+            </div>
+
+            <div className="flex justify-center mt-4 mb-2">
+              <a
+                href={selectedPhoto}
+                download={`souvenir-calendrier.jpg`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center space-x-2 px-6 py-3 bg-rose-600 hover:bg-rose-500 text-white rounded-full font-medium transition-colors shadow-lg shadow-rose-900/40"
+              >
+                <Download className="w-4 h-4" />
+                <span>Télécharger le souvenir</span>
+              </a>
+            </div>
           </div>
         </div>
       )}
@@ -310,8 +412,8 @@ const App = () => {
             {/* Card 1: The Fixed Dates */}
             <FadeIn delay={0.2}>
               <div className="h-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors duration-500 relative overflow-hidden group flex flex-col">
-                <div className="absolute top-0 right-0 p-4 opacity-20 group-hover:opacity-40 transition-opacity">
-                  <Calendar className="w-24 h-24 rotate-12" />
+                <div className="absolute -bottom-12 -right-12 p-4 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
+                  <Calendar className="w-48 h-48 rotate-12" />
                 </div>
                 <div className="relative z-10 flex-grow">
                   <h3 className="text-xl font-medium text-rose-300 mb-4">Les 9 Piliers</h3>
@@ -344,8 +446,8 @@ const App = () => {
             {/* Card 2: The Random Destiny */}
             <FadeIn delay={0.4}>
               <div className="h-full bg-white/5 backdrop-blur-xl border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors duration-500 relative overflow-hidden group flex flex-col">
-                <div className="absolute top-0 right-0 p-4 opacity-20 group-hover:opacity-40 transition-opacity">
-                  <Wind className="w-24 h-24 -rotate-12" />
+                <div className="absolute -bottom-12 -right-12 p-4 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
+                  <Wind className="w-48 h-48 -rotate-12" />
                 </div>
                 <div className="relative z-10">
                   <h3 className="text-xl font-medium text-indigo-300 mb-4">Le Destin (15 Mots)</h3>
@@ -385,8 +487,8 @@ const App = () => {
               <span className="uppercase tracking-widest text-sm font-bold">Courchevel 1850</span>
             </div>
             <h2 className="text-4xl md:text-5xl font-thin text-white">
-              Loin des yeux, <br />
-              <span className="text-slate-500 italic">près du cœur.</span>
+              Laissons le destin <br />
+              <span className="text-slate-500 italic">Nous surprendre</span>
             </h2>
             <p className="text-slate-400 leading-relaxed pt-4 px-4">
               Ce calendrier a été conçu pour t'apporter un peu de chaleur chaque matin de ta saison, <br className="hidden md:block" /> même au cœur de la montagne.
